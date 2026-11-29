@@ -3,7 +3,7 @@
 // Resources and Compare. Plain HTML strings + inline SVG charts; render(el, model, handlers) fills `el`. The
 // citizens and districts files load on demand (h.loadData) and fill their sections when they arrive.
 import { dollars, esc, int, pct, periodLabel, yieldDetails } from "../../format.js";
-import { compact, money, popShort, yieldValue } from "./fmt.js";
+import { compact, industryShare, money, popShort, yieldValue } from "./fmt.js";
 import { icon, glyph } from "../../ui/icon.js";
 import { css } from "../../color.js";
 import { isCapital } from "../../world.js";
@@ -201,7 +201,8 @@ function economy(m) {
       ${rk != null ? `<div class="rk">#${rk} <small>of ${countOf(cities, y.key)}</small></div>` : ""}</div>`;
   }).join("");
   const gi = m.gdpInds;
-  const maxShare = gi.length ? Math.max(...gi.map((d) => Math.max(d.share, d.natShare))) : 1;
+  const series = c.sector_chart;
+  const maxShare = (gi.length && Math.max(...gi.map((d) => series ? d.value : Math.max(d.share, d.natShare)))) || 1;
   const gdpRow = (d) => d.undisclosed
     ? `<div class="cv-ind und" title="BEA withholds some county figures to protect individual businesses: ${esc(d.missing.map((k) => nat.industries?.[k] || k).join(", ") || "several industries")}. This is the metro's GDP minus every disclosed industry.">
       <span class="cv-ind-ic" style="--bg:${esc(d.color)}">${icon(d.icon, "?", { size: 13 })}</span>
@@ -209,11 +210,11 @@ function economy(m) {
       <span class="cv-ind-v">${money(d.value)} <small>${pct(d.share, 0)}</small></span>
       ${bar(d.share / maxShare, "#7c8494", 0)}
     </div>`
-    : `<div class="cv-ind" title="${esc(d.label)}: ${money(d.value)} (${pct(d.share)} of the agglomeration’s GDP${national(n.gdp_by_industry?.[d.key] != null ? d.natShare : null, pct)})${period(c.provenance?.gdp_by_industry)}${estimate(c.provenance?.gdp_by_industry)}">
+    : `<div class="cv-ind" title="${esc(d.label)}: ${money(d.value)}${series ? ` (${pct(d.share)} of the agglomeration’s GDP)` + period(d) + estimate(d) + (d.input_weights ? ` · Weights: ${esc(d.input_weights.period)}` : "") : ` (${pct(d.share)} of the agglomeration’s GDP${national(n.gdp_by_industry?.[d.key] != null ? d.natShare : null, pct)})${period(c.provenance?.gdp_by_industry)}${estimate(c.provenance?.gdp_by_industry)}`}">
       <span class="cv-ind-ic" style="--bg:${esc(d.color)}">${icon(d.icon, "•", { size: 13 })}</span>
       <span class="cv-ind-n">${esc(d.short)}${lqBadge(d.lq)}</span>
       <span class="cv-ind-v">${d.estimated ? "≈" : ""}${money(d.value)} <small>${pct(d.share, 0)}</small></span>
-      ${bar(d.share / maxShare, d.lq != null && d.lq >= 1.25 ? "#9fd76a" : "#c9a45c", n.gdp_by_industry?.[d.key] == null ? null : d.natShare / maxShare)}
+      ${bar((series ? d.value : d.share) / maxShare, d.lq != null && d.lq >= 1.25 ? "#9fd76a" : "#c9a45c", series || n.gdp_by_industry?.[d.key] == null ? null : d.natShare / maxShare)}
     </div>`;
   return `
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
@@ -226,7 +227,7 @@ function economy(m) {
     </div>
     <h4 class="cv-h4">Yields <span class="muted">rank among urban agglomerations</span></h4>
     <div class="cv-yields">${yields}</div>
-    <h4 class="cv-h4">GDP by industry${gi.some((d) => n.gdp_by_industry?.[d.key] != null) ? ` <span class="muted">tick = India’s share</span>` : ""}</h4>
+    <h4 class="cv-h4">${series ? `${esc(series.caption)} <span class="muted">(${esc(series.unit)})</span>` : `GDP by industry${gi.some((d) => n.gdp_by_industry?.[d.key] != null) ? ` <span class="muted">tick = India’s share</span>` : ""}`}</h4>
     ${gi.length ? `<div class="cv-inds">${gi.slice(0, 8).map(gdpRow).join("")}</div>
       ${gi.length > 8 ? `<details class="cv-more"><summary>All ${gi.length} industries</summary><div class="cv-inds">${gi.slice(8).map(gdpRow).join("")}</div></details>` : ""}`
       : `<p class="muted cv-note">Industry breakdown unavailable.</p>`}
@@ -237,22 +238,23 @@ function economy(m) {
 // --- workforce -----------------------------------------------------------------------------------------------------
 function workforce(m) {
   const n = m.nation.nation;
+  const shares = m.city.workforce_shares;
   const cards = m.inds.map((d) => {
     const spec = d.lq != null && d.lq >= 1.25;
-    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${int(d.jobs)} residents in this sector (${pct(d.share)}${national(n.jobs?.[d.key] != null ? d.natShare : null, pct)})${period(m.city.provenance?.jobs)}">
+    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${shares ? esc(industryShare(d)) + esc(periodLabel(d, " · ", { plain: true })) : `${int(d.jobs)} residents in this sector (${pct(d.share)}${national(n.jobs?.[d.key] != null ? d.natShare : null, pct)})${period(m.city.provenance?.jobs)}`}">
       ${medallion(d.icon, "•", d.color, 17)}
       <div class="cv-bld-t"><span class="cv-bld-n">${esc(d.short)}</span>
-        <span class="cv-bld-v">${compact(d.jobs)} <small>${pct(d.share, 1)}</small></span></div>
+        <span class="cv-bld-v">${shares ? esc(industryShare(d)) : `${compact(d.jobs)} <small>${pct(d.share, 1)}</small>`}</span></div>
       ${lqBadge(d.lq)}
     </div>`;
   }).join("");
   return `
   <section class="cv-sec" id="cv-workforce" data-sec="workforce" aria-labelledby="cv-h-workforce">
     <h3 id="cv-h-workforce">${icon("y-production", "⚙️", { size: 15 })}Workforce</h3>
-    ${cards ? `<p class="cv-lead">Where the agglomeration's ${int(m.city.employed)} employed residents aged 15+ work, by industry.${
+    ${cards && shares ? `<p class="cv-lead">${esc(shares.caption)}${period(shares)}</p>` : cards ? `<p class="cv-lead">Where the agglomeration's ${int(m.city.employed)} employed residents aged 15+ work, by industry.${
       m.inds.some((d) => d.lq != null) ? ` <span class="cv-lq hi">×N</span> compares an industry's share of jobs with its India share.` : ""}</p>` : ""}
-    <div class="cv-blds">${cards || `<p class="muted cv-note">No industry data.</p>`}</div>
-    ${cards ? `<p class="cv-note">PLFS urban rates${period(m.city.provenance?.jobs)}${estimate(m.city.provenance?.jobs)}.</p>` : ""}
+    <div class="cv-blds"${shares ? " data-industry-share" : ""}>${cards || `<p class="muted cv-note">No industry data.</p>`}</div>
+    ${cards && !shares ? `<p class="cv-note">PLFS urban rates${period(m.city.provenance?.jobs)}${estimate(m.city.provenance?.jobs)}.</p>` : ""}
   </section>`;
 }
 

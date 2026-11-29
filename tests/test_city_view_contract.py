@@ -1,3 +1,5 @@
+from pathlib import Path
+import subprocess
 import unittest
 
 from pipeline.build.city_people import age_profile
@@ -8,6 +10,10 @@ from pipeline.build.city_view_contract import (
 
 
 class CityViewContractTests(unittest.TestCase):
+    def test_chart_accessors_require_one_measure(self):
+        subprocess.run(["node", "tests/city_industry_series.mjs"],
+                       cwd=Path(__file__).resolve().parents[1], check=True)
+
     def test_explorer_member_shares_keep_their_denominators_and_missing_values(self):
         profile = {"citizens": {}, "method": "ghsl", "districts": [
             {"id": "a", "footprint_share": .25, "population_share": .8},

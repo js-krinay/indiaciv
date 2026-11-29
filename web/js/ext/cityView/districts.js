@@ -7,9 +7,10 @@
 //   districtsHtml(m, ddata, mil) → HTML          the section body
 //   badgeHtml(m, ddata) → HTML                   the header badge
 import { esc, int, pct, periodLabel } from "../../format.js";
-import { compact, money } from "./fmt.js";
+import { compact, industryShare, money } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
+import { chartRows } from "./model.js";
 
 // Icons the district catalog names (d-*) are not drawn yet; until they are, a near icon from the set stands in,
 // and canvas plaques without any icon get the letter in `mark`.
@@ -156,21 +157,24 @@ function districtCard(d, row, ddata, mil) {
 }
 
 function topTable(row, ddata) {
-  const top = row?.top || [];
+  const series = row?.industry_share_chart;
+  const top = series ? chartRows(series, "%") : row?.top || [];
   if (!top.length) return "";
   const max = Math.max(...top.map((t) => t.lq || 0), 1);
-  const hasPay = top.some((t) => t.avg_pay != null);
-  const hasChange = top.some((t) => t.oty_pct != null);
-  return `<h4 class="cv-h4">Most specialised industries <span class="muted">by location quotient</span></h4>
-  <div class="cv-top" role="table" aria-label="Most specialised industries">
-    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">Industry</span><span role="columnheader">Jobs</span><span role="columnheader">×India</span>${hasPay ? `<span role="columnheader">Pay</span>` : ""}${hasChange ? `<span role="columnheader">1 yr</span>` : ""}</div>
+  const hasPay = !series && top.some((t) => t.avg_pay != null);
+  const hasChange = !series && top.some((t) => t.oty_pct != null);
+  const heading = series ? esc(series.caption) : "Most specialised industries";
+  return `<h4 class="cv-h4">${heading}${series ? periodLabel(series, " · ") : ' <span class="muted">by location quotient</span>'}</h4>
+  <div class="cv-top"${series ? " data-industry-share" : ""} role="table" aria-label="${heading}">
+    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">Industry</span>${series ? `<span role="columnheader">${esc(series.unit)}</span>` : '<span role="columnheader">Jobs</span><span role="columnheader">×India</span>'}${hasPay ? `<span role="columnheader">Pay</span>` : ""}${hasChange ? `<span role="columnheader">1 yr</span>` : ""}</div>
     ${top.map((t) => {
-      const title = ddata.industries?.[t.naics]?.title || t.naics;
-      const lb = !!t.lower_bound;
-      return `<div class="cv-top-r" role="row" title="${esc(title)}${periodLabel(ddata, " · ", { plain: true })}${lb ? `. Lower bound: BLS withheld it in ${t.suppressed} member count${t.suppressed === 1 ? "y" : "ies"}.` : ""}">
-        <span role="cell" class="cv-top-n">${esc(title)}<i style="width:${((Math.log(1 + (t.lq || 0)) / Math.log(1 + max)) * 100).toFixed(1)}%"></i></span>
-        <span role="cell">${ge(lb)}${compact(t.emp)}</span>
-        <span role="cell"><b>${t.lq != null ? `${ge(lb)}${t.lq.toFixed(1)}` : "–"}</b></span>
+      const title = series ? t.label : ddata.industries?.[t.naics]?.title || t.naics;
+      const lb = !series && !!t.lower_bound;
+      const width = series ? t.value : Math.log(1 + (t.lq || 0)) / Math.log(1 + max);
+      return `<div class="cv-top-r" role="row" title="${esc(title)}${series ? ` · ${esc(industryShare(t))}` : ""}${esc(periodLabel(series ? t : ddata, " · ", { plain: true }))}${lb ? `. Lower bound: BLS withheld it in ${t.suppressed} member count${t.suppressed === 1 ? "y" : "ies"}.` : ""}">
+        <span role="cell" class="cv-top-n">${esc(series ? t.display_label || title : title)}<i style="width:${(width * 100).toFixed(1)}%"></i></span>
+        ${series ? `<span role="cell">${esc(industryShare(t))}</span>` : `<span role="cell">${ge(lb)}${compact(t.emp)}</span>
+        <span role="cell"><b>${t.lq != null ? `${ge(lb)}${t.lq.toFixed(1)}` : "–"}</b></span>`}
         ${hasPay ? `<span role="cell">${money(t.avg_pay)}</span>` : ""}
         ${hasChange ? `<span role="cell" class="${t.oty_pct == null ? "" : t.oty_pct >= 0 ? "good" : "bad"}">${signed(t.oty_pct)}</span>` : ""}</div>`;
     }).join("")}
@@ -186,7 +190,7 @@ export function districtsHtml(m, ddata, mil) {
   const list = cityDistricts(ddata, mil, id);
   const b = badgeOf(ddata, id);
   let lead;
-  if (!row) {
+  if (!b && row?.emp == null && !row?.role_caption) {
     lead = `<p class="cv-lead">Workplace estimates are unavailable for ${esc(m.city.name)}.</p>`;
   } else {
     const cnt = row.counties ? ` from ${row.counties[0]} of ${row.counties[1]} member${row.counties[1] === 1 ? " district" : " districts"}` : "";

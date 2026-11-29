@@ -428,3 +428,8 @@ button.cv-cmp-n:hover { color: #fff3cf; text-decoration-color: var(--gold); }
   .cv-tabs button { flex: 1 1 auto; padding: 5px 4px; }
   .cv-tabs button:not(.on) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+
+/* Share labels carry the scope of each industry, including on touch screens. */
+.cv-blds[data-industry-share] .cv-bld-n,
+.cv-top[data-industry-share] .cv-top-n { white-space: normal; overflow-wrap: anywhere; }
+.cv-top[data-industry-share] .cv-top-r { grid-template-columns: minmax(0, 1fr) 46px; }

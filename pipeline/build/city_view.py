@@ -11,6 +11,7 @@ from ..core.paths import WEB_DATA
 from ..core.hexgrid import SQRT3, HexGrid
 from ..core.store import load_interim, write_web
 from ..india import CITY_POPULATION_GRID, GHSL_UCDB, IFI_SOURCE
+from ..india.historical_sources import WORKPLACE_SOURCE
 from ..india.census_work_sources import CULTIVATION_INTERIM, INTERIM as CENSUS_WORK
 from ..india.city_sources import AGE_SOURCE, GOVERNMENT_SITES, GOVERNMENT_SITE_SOURCE
 from ..india.science_sources import research_points
@@ -58,7 +59,7 @@ def district_badges(profile, rings, district_shapes, points):
 
 REQUIRES = ["cities.json", "world.json", "infrastructure.json", "resources.json", "lenses.json",
             "workplace.json", "counties.json", "datameet"]
-OPTIONAL_REQUIRES = [IFI_SOURCE, CULTIVATION_INTERIM, CENSUS_WORK]
+OPTIONAL_REQUIRES = [IFI_SOURCE, CULTIVATION_INTERIM, CENSUS_WORK, WORKPLACE_SOURCE]
 PRODUCES = ["city_view.json", "citizens.json", "districts.json"]
 CONFIG = Path(__file__).resolve().parents[1] / "india" / "config"
 
@@ -282,7 +283,9 @@ def build():
                                "groups": {row: [{"key": key, "label": label} for key, label in groups.items()]
                                           for row, groups in GROUPS.items()}})
     workplace = json.loads((WEB_DATA / "workplace.json").read_text())
-    write_web("districts.json", workplace_districts(workplace, profiles))
+    from .workplace import match_city_records
+    matched_workplace = match_city_records(load_interim(WORKPLACE_SOURCE)["uas"], cities.values()) if workplace else {}
+    write_web("districts.json", workplace_districts(workplace, profiles, matched_workplace))
 
 
 def valid_census_work(records):

@@ -11,6 +11,7 @@ from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
 from ..india import DISPLAY_NAMES, GHSL_UCDB, WUP_SOURCE
 from ..india.annual_labour import SOURCE as ANNUAL_LABOUR_SOURCE, annual_rates, fallback_records
+from ..india.census_work_sources import INTERIM as CENSUS_WORK
 from ..india.household_cost_sources import PILOT_INTERIM
 from ..india.city_economy_sources import NATIONAL_SOURCE, NOMINAL_SERIES, SECTOR_MIX
 from ..india.city_sources import LABOUR_PERIOD, LABOUR_SOURCE
@@ -26,7 +27,7 @@ from .world import STATE_ABBR
 from .yields import YIELDS, advisor_definitions, allocate, apply_city_yields, rank_yields, regional_economy
 
 REQUIRES = ["_world", WUP_SOURCE, "tg_projections", "datameet", "_yields", GHSL_UCDB, LABOUR_SOURCE, PILOT_INTERIM]
-OPTIONAL_REQUIRES = [ANNUAL_LABOUR_SOURCE]
+OPTIONAL_REQUIRES = [ANNUAL_LABOUR_SOURCE, CENSUS_WORK]
 PRODUCES = ["cities.json", "nation.json"]
 
 PEERS = 5
@@ -320,11 +321,16 @@ def build() -> None:
     mapped_population = Counter()
     for populations in state_populations.values():
         mapped_population.update(populations)
+    try:
+        historical_work = load_interim(CENSUS_WORK)
+    except FileNotFoundError:
+        historical_work = {}
     for city in cities:
         gdp = city["gdp"] = city["yields"]["gold"]
         if output := city.get("sector_output"):
             city.update(gdp_industry_fields(output))
-        city.update(city_record(city, profiles.get(city["id"]), world["owner"], pilot))
+        city.update(city_record(city, profiles.get(city["id"]), world["owner"], pilot,
+                                historical_work.get(city["id"], {}).get("industries")))
         if series := projected_population_history(places_by_id[city["id"]]):
             city["pop_series"] = series
             city["provenance"]["pop_series"] = {

@@ -63,6 +63,23 @@ def advisor_definitions(national, thresholds):
     return fields
 
 
+def match_city_records(uas, cities):
+    cohort = {}
+    for key, record in uas.items():
+        code, name = key.split(":", 1)
+        display = CITY_ALIASES.get(name, next((new for old, new in DISPLAY_NAMES.items() if normalized(old) == name), name))
+        cohort.setdefault((code, normalized(display)), []).append(record)
+    matched = {}
+    for city in cities:
+        if len(city.get("states", [])) != 1:
+            continue
+        state = CITY_STATE_CODES.get(city["states"][0])
+        matches = cohort.get((state, normalized(city["name"])), [])
+        if len(matches) == 1:
+            matched[city["id"]] = matches[0]
+    return matched
+
+
 def build():
     try:
         data = load_interim(SOURCE)
@@ -82,23 +99,14 @@ def build():
     states = {state: observation(combined(rows, len(COLUMNS)), national_input)
               for state, rows in state_inputs.items()}
 
-    cohort = {}
-    for key, record in data["uas"].items():
-        code, name = key.split(":", 1)
-        display = CITY_ALIASES.get(name, next((new for old, new in DISPLAY_NAMES.items() if normalized(old) == name), name))
-        cohort.setdefault((code, normalized(display)), []).append(record)
-    cities = {}
-    for city in json.loads((WEB_DATA / "cities.json").read_text()):
-        if len(city.get("states", [])) != 1:
-            continue
-        state = CITY_STATE_CODES.get(city["states"][0])
-        matches = cohort.get((state, normalized(city["name"])), [])
-        if len(matches) == 1:
-            record = matches[0]
-            cities[city["id"]] = {**record, "industry_shares": {
-                label: round(share, 3 if share < .1 else 2)
-                for label, share in record.get("industry_shares", {}).items()
-            }}
+    matched = match_city_records(data["uas"], json.loads((WEB_DATA / "cities.json").read_text()))
+    cities = {
+        city_id: {**record, "industry_shares": {
+            label: round(share, 3 if share < .1 else 2)
+            for label, share in record.get("industry_shares", {}).items()
+        }}
+        for city_id, record in matched.items()
+    }
 
     thresholds = {"jobs": MIN_JOBS, "share": MIN_SHARE, "lq": MIN_LQ}
     write_web("workplace.json", {

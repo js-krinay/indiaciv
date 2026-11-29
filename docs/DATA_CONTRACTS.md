@@ -29,6 +29,21 @@ denominator, and national sector count estimates use the published rounded
 shares. City `jobs` and `employed` use the age-15+ universe where sector counts
 exist. Explorer retains the separate all-ages count.
 
+City View charts accept `workforce_shares` and `sector_chart` in
+`cities.json`, and `industry_share_chart` on city records in
+`districts.json`. Each series declares its unit, period, source and measure
+caption. Its `fields` object adds a label and value to those declarations
+for each industry. Shares are fractions with unit `%`; sector outputs
+are nominal rupees with unit `INR`. The renderer requires a common unit,
+period and measure caption within a chart. Resident and workplace shares
+have different denominators. The Districts chart uses matched workplace
+shares where available, with resident shares as its fallback. Workforce
+uses resident shares where available and otherwise uses the existing counts.
+Share fields can declare a `display_label` and a fractional `less_than`
+threshold for positive observations. Economy uses the sector allocation
+`total` for same-period GDP shares. Counts and workplace specialisations
+also remain available through Explorer.
+
 `disasters.json` uses the upstream Culture advisor's incident tables. Its
 `fema` key is the inherited contract name for the documented India inventory.
 National totals count unique incidents. State totals count the incidents

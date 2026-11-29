@@ -229,7 +229,32 @@ def cultivation_mix(members, districts):
             "value": sum(record["cultivation_workers"] for record in records) / workers}
 
 
-def city_record(city, profile=None, owner=None, pilot=None):
+def industry_series(fields):
+    if fields:
+        common = next(iter(fields.values()))
+        if common["unit"] == "%":
+            fields = {key: {**field, "less_than": .001} for key, field in fields.items()}
+        return {**metadata(common), "unit": common["unit"], "caption": common["caption"], "fields": fields}
+    return None
+
+
+WORKFORCE_DISPLAY = {
+    "Professional, scientific and technical services excluding head offices": "Professional, science & tech excl. HQs",
+    "Professional, scientific and technical services": "Professional, science & tech services",
+    "Civilian administration and compulsory social security": "Civil admin & compulsory social security",
+}
+
+DISTRICT_DISPLAY = {
+    "Electronic components and boards (NIC 261)": "NIC 261 · Electronic components & boards",
+    "Motion picture, video, sound recording and music publishing (NIC 59)":
+        "NIC 59 · Film, video, sound recording & music publishing",
+    "Service activities incidental to water transportation (NIC 5222)": "NIC 5222 · Water transport support",
+    "Software publishing, programming and hosting": "Software publishing, programming & hosting",
+    "Primary, secondary, higher and other education": "Primary, secondary, higher & other education",
+}
+
+
+def city_record(city, profile=None, owner=None, pilot=None, historical_industries=None):
     provenance = dict(city.get("provenance", {}))
     result = {"provenance": provenance}
     if profile:
@@ -278,6 +303,27 @@ def city_record(city, profile=None, owner=None, pilot=None):
             for key, detail in output["fields"].items():
                 provenance[f"gdp_{key}"] = {**detail, "status": f"Uses {label} weights"}
         provenance["gdp_by_industry"] = record
+        if sectors := city.get("gdp_by_industry"):
+            result["sector_chart"] = industry_series({
+                key: {**metadata(output), **output.get("fields", {}).get(key, {}),
+                      "unit": "INR", "caption": "Nominal city sector output",
+                      "label": SECTOR_LABELS.get(key, key), "value": value}
+                for key, value in sectors.items()
+            })
+            result["sector_chart"]["total"] = sum(sectors.values())
+    if historical_industries:
+        from .citizens import INDUSTRIES, resident_industries
+
+        shares = resident_industries(historical_industries, historical_industries.get("details"))
+        # Use the disjoint professional subtotal when head offices have their own row.
+        if "management" in shares and "professional_excluding_head_offices" in shares:
+            shares["professional"] = shares["professional_excluding_head_offices"]
+        if series := industry_series({key: {**shares[key], "label": shares[key]["short_label"],
+                                            "display_label": WORKFORCE_DISPLAY.get(shares[key]["short_label"],
+                                                                                   shares[key]["short_label"])}
+                                      for key in INDUSTRIES
+                                      if key in shares and key != "professional_excluding_head_offices"}):
+            result["workforce_shares"] = series
     if (growth := city.get("output_growth")) and growth.get("status") == "Separate fiscal series":
         provenance["economic_growth"] = {**metadata(growth), "status": growth["status"],
                                          "description": growth["description"]}
@@ -465,7 +511,7 @@ def add_district_roles(cities, catalog, profiles):
             row["role_caption"] = " · ".join(f"{role['label']} ({role['period']})" for role in captions)
 
 
-def workplace_districts(workplace, profiles):
+def workplace_districts(workplace, profiles, matched_workplace=None):
     cities = {}
     catalog = {}
     industries = {}
@@ -498,6 +544,23 @@ def workplace_districts(workplace, profiles):
         cities[city_id] = {**provenance, "emp": record["jobs"], "top": top[:8],
                            "districts": list(districts.values()), "badge": badge}
     add_district_roles(cities, catalog, profiles)
+    workplace_cities = matched_workplace or {}
+    for city_id, profile in profiles.items():
+        resident = industry_series({
+            key: {**field, "label": field["short_label"],
+                  "display_label": DISTRICT_DISPLAY.get(field["short_label"], field["short_label"])}
+            for column, field in profile.get("advisor_columns", {}).items()
+            if (key := column.removeprefix("census_resident_industry_")).isdigit()
+            and column.startswith("census_resident_industry_")
+        })
+        workplace_series = industry_series({
+            label: {**provenance, "unit": "%", "caption": "Share of matched civilian workplace workers",
+                    "label": label, "display_label": DISTRICT_DISPLAY.get(label, label), "value": value}
+            for label, value in workplace_cities.get(city_id, {}).get("industry_shares", {}).items()
+        })
+        if series := workplace_series or resident:
+            row = cities.setdefault(city_id, {"districts": [], "top": [], "badge": None})
+            row["industry_share_chart"] = series
     return {
         **provenance, "license": WORKPLACE_LICENSE, "license_url": WORKPLACE_LICENSE_URL,
         "attribution": "MoSPI Sixth Economic Census via Development Data Lab, SHRUG v2.2 Pakora",

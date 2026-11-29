@@ -38,8 +38,20 @@ export const LAND = [
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
 const HEX_AREA = (R) => (3 * Math.sqrt(3) / 2) * R * R; // km² of one hex
 
+export function chartRows(series, unit) {
+  if (series?.unit !== unit || !series.period || !series.caption) return [];
+  return Object.entries(series.fields || {}).flatMap(([key, row]) =>
+    row?.unit === unit && row.period === series.period && row.caption === series.caption
+      && Number.isFinite(row.value) && row.value >= 0 && (unit !== "%" || row.value <= 1)
+      ? [{ ...row, key }] : []);
+}
+
 /** Industries by jobs (ACS C24030, where residents work) with location quotients vs the nation. */
-export function jobIndustries(city, nation) {
+export function jobIndustries(city, nation, series) {
+  if (series) return chartRows(series, "%").map((d) => ({
+    ...d, share: d.value, lq: null, short: d.display_label || d.label,
+    color: INDUSTRY[d.key]?.color || "#3a4a5e", icon: industryIcon(d.key),
+  }));
   const n = nation.nation;
   const total = city.employed || sum(city.jobs) || 1;
   const nTotal = n.employed || sum(n.jobs) || 1;
@@ -59,6 +71,10 @@ export function jobIndustries(city, nation) {
 
 /** GDP by industry (BEA CAGDP2) with shares and location quotients vs U.S. GDP shares. */
 export function gdpIndustries(city, nation) {
+  if (city.sector_chart) return chartRows(city.sector_chart, "INR").map((d) => ({
+    ...d, short: d.label, share: city.sector_chart.total > 0 ? d.value / city.sector_chart.total : null, lq: null,
+    color: INDUSTRY[d.key]?.color || "#3a4a5e", icon: industryIcon(d.key),
+  })).sort((a, b) => b.value - a.value);
   const g = city.gdp_by_industry;
   const ng = nation.nation.gdp_by_industry || {};
   if (!g) return [];
@@ -153,7 +169,7 @@ export function buildModel(app, city) {
 
   // Industries (ACS) and GDP by industry (BEA). The map's districts are the real ones from districts.json (BLS
   // QCEW), placed by placeDistricts() once that file arrives; until then there are none.
-  const inds = jobIndustries(city, nation);
+  const inds = jobIndustries(city, nation, city.workforce_shares);
   const gdpInds = gdpIndustries(city, nation);
   // District plaques go on footprint hexes near the centre that have no resource site and no other city; the rest
   // (small metros) sit in a row inside the city's own hex.
