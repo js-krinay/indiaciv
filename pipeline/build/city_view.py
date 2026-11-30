@@ -199,6 +199,8 @@ def build():
         historical_work = load_interim(CENSUS_WORK)
     except FileNotFoundError:
         historical_work = {}
+    if any("details" not in row["industries"] for row in historical_work.values() if "industries" in row):
+        raise ValueError("Stale Census industry input: re-run pipeline.india.census_work (see README)")
     try:
         cultivation = load_interim(CULTIVATION_INTERIM)["districts"]
     except FileNotFoundError:

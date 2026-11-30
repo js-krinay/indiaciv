@@ -1,9 +1,11 @@
 """Adapt Indian inventories to the Almanac's existing name/rule table rows."""
 
+import csv
 import json
 import math
 import re
 from collections import Counter
+from pathlib import Path
 
 from ..core.paths import WEB_DATA
 from ..core.store import write_web
@@ -83,6 +85,15 @@ def make_entries(*, world, states=(), cities=(), wonders=None, lenses=None, nati
         "IndiaCiv builds on usaciv by Andrej Karpathy.",
         links=({"url": "https://karpathy.ai/usaciv", "label": "usaciv"},
                {"url": "LICENSE", "label": "Read the MIT licence"}))
+    # IC-99 ledger, SHA-256 4026460be67c45da94b88cc590d375a023754bc93eb2dd00f89c8cc5586c4a2f.
+    # The existing inventory table uses a short name cell and a multiline description cell.
+    with Path(__file__).with_name("almanac_gaps.csv").open(encoding="utf-8", newline="") as gaps:
+        for gap in csv.DictReader(gaps):
+            screen = gap["screen"]
+            name = " ".join(screen.split()[:2])
+            add("Sources", "Data USACiv shows that IndiaCiv does not", name,
+                screen if screen != name else "", gap["data_point"], gap["reason"],
+                f"Closest Indian figure considered — {gap['closest_figure']}", **gap)
     for row in (world.get("tables") or {}).get("named_boundary_places", []):
         indian, foreign, water = row["shares"][:3]
         add("About this map", "How it's built", " and ".join(row["names"]),

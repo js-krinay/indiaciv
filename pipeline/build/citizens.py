@@ -53,5 +53,7 @@ def resident_industries(record, details=None):
     labels = {**INDUSTRIES, **{code: f"{label} (NIC {code})" for code, label in DETAIL_LABELS.items() if code != "701"}}
     values.update({code: value for code, value in details.items() if code != "701"})
     scope = "Share of eligible urban member-district resident workers"
+    # Keep small positive detail shares for the chart's less-than display.
     return {key: {**share(record, f"{label} {scope.lower()}", values[key]), "short_label": label, "caption": scope}
+            | ({"value": values[key]} if key == "management" or key in details else {})
             for key, label in labels.items() if values.get(key) is not None}

@@ -50,6 +50,9 @@ class CityAnaloguesTest(unittest.TestCase):
         self.assertEqual(rows["professional"]["value"], .32)
         self.assertEqual(rows["professional_excluding_head_offices"]["value"], .22)
         self.assertEqual(rows["management"]["value"], .10)
+        small = resident_industries(record, {"701": .0001, "06": .0002})
+        self.assertEqual(small["management"]["value"], .0001)
+        self.assertEqual(small["06"]["value"], .0002)
 
     def test_workplace_detail_keeps_each_shric_bucket_once_and_nulls_missing_inputs(self):
         groups = dict.fromkeys(NIC, 0)

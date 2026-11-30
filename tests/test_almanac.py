@@ -8,6 +8,17 @@ from pipeline.build.catalog import release_credits
 
 
 class AlmanacTests(unittest.TestCase):
+    def test_ic99_gaps_are_all_present_in_reason_order(self):
+        entries = make_entries(world={"grid": {"cols": 1, "rows": 1, "radius": 5}})
+        rows = entries["Sources"]["Data USACiv shows that IndiaCiv does not"]
+        self.assertEqual([row["reason"] for row in rows],
+                         ["Not comparable"] * 145
+                         + ["No Government of India military publication"] * 34
+                         + ["No Indian data at any date"] * 5
+                         + ["US-only concept"] * 3
+                         + ["Licence restriction"])
+        self.assertTrue(all(row["screen"] and row["data_point"] and row["closest_figure"] for row in rows))
+
     def test_transport_inventory_preserves_names_references_and_networks(self):
         entries = make_entries(
             world={"grid": {"cols": 3, "rows": 2, "radius": 5}},

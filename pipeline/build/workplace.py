@@ -86,6 +86,8 @@ def build():
     except FileNotFoundError:
         write_web("workplace.json", None)
         return
+    if any("industry_shares" not in row for row in data["uas"].values()):
+        raise ValueError("Stale workplace industry input: re-run pipeline.india.workplace (see README)")
     district_inputs = data["district_inputs"]
     expected = load_interim("census_a01")["districts"]
     if district_inputs.keys() != expected.keys():

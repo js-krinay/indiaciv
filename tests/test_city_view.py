@@ -3,14 +3,32 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pipeline.core.paths import WEB_DATA
+from pipeline.core.paths import INTERIM, WEB_DATA
 from pipeline.core.store import load_interim
 from pipeline.india import GHSL_UCDB
+from pipeline.india.census_work_sources import INTERIM as CENSUS_WORK
+from pipeline.india.historical_sources import WORKPLACE_SOURCE
 
 from pipeline.build import city_view
 
 
 class CityViewTests(unittest.TestCase):
+    def test_built_districts_has_dated_resident_and_workplace_series(self):
+        path = WEB_DATA / "districts.json"
+        if not all(p.exists() for p in (
+            path, INTERIM / f"{CENSUS_WORK}.json", INTERIM / f"{WORKPLACE_SOURCE}.json",
+        )):
+            self.skipTest("build City View with the historical industry inputs first")
+        rows = json.loads(path.read_text())["cities"]
+        cities = {city["name"]: city["id"] for city in json.loads((WEB_DATA / "cities.json").read_text())}
+        for name, period in (("Bengaluru", "Census 2011"),
+                             ("Pune", "Sixth Economic Census (January 2013 – April 2014)")):
+            with self.subTest(city=name):
+                series = rows.get(cities[name], {}).get("industry_share_chart")
+                self.assertTrue(series and series["fields"])
+                self.assertEqual(series["unit"], "%")
+                self.assertEqual(series["period"], period)
+
     def test_cohort_is_frozen(self):
         path = WEB_DATA / "cities.json"
         if not path.exists():

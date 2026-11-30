@@ -81,7 +81,9 @@ reference. The preparation step writes charted areas for the registered grid to
 The layered terrain step reuses the sampled grid and checks the pinned inputs in
 `pipeline/india/terrain_assets.py`. It stores the archives in `.cache/terrain-layers/`.
 Run it again after changing the grid or outline. Prepare the required
-[state people and economy inputs](#state-people-and-economy-inputs) before building. Then:
+[state people and economy inputs](#state-people-and-economy-inputs) before building.
+For a full build, also refresh the [City View industry inputs](#refresh-city-view-industry-inputs).
+Then:
 
 ```sh
 uv run python -m pipeline all      # fetch and process data sources, build web/data/*.json, check
@@ -130,7 +132,7 @@ With the DataMeet, Census A-01 and City View inputs prepared, run:
 
 ```sh
 uv run --no-project --with openpyxl python -m pipeline.india.census_work .cache/census-work --fetch
-uv run python -m pipeline build city_view catalog --force
+uv run python -m pipeline build cities city_view advisor_tables catalog --force
 uv run python -m pipeline check
 ```
 
@@ -142,6 +144,28 @@ labourers and the sensitive or inseparably mixed categories excluded by the
 crosswalk. The two tables have independent denominators.
 The B-18 exclusions follow the [MoSPI NIC 2008 classification](https://www.mospi.gov.in/sites/default/files/main_menu/national_industrial_classification/nic_2008_17apr09.pdf)
 (SHA-256 `bedd891d8ab05305e1fde4cf125fbbc2c42e58395070622a67d6329c56bd6d37`).
+
+#### Refresh City View industry inputs
+
+On a fresh checkout or after copying older prepared data, regenerate
+`data/interim/census_work.json` from the checksum-pinned B-18 and B-25 workbooks
+in `.cache/census-work/` and `data/interim/shrug_workplace.json` from the pinned
+SHRUG and Census UA files in [`.cache/ic67/`](#historical-workplace-specialisation-and-overseas-port-cargo).
+Prepare City View footprints before running the Census step. A forced build
+reads the prepared JSON and does not re-extract the workbooks or archives.
+
+```sh
+uv run --no-project --with openpyxl python -m pipeline.india.census_work .cache/census-work
+uv run python -m pipeline.india.workplace .cache/ic67
+uv run python -m pipeline build --force
+uv run python -m pipeline check
+```
+
+Districts uses matched civilian workplace shares from the Sixth Economic Census
+(January 2013 – April 2014) where available. Elsewhere, it can show the Census
+2011 share of eligible workers living in the urban parts of the member districts.
+Workforce uses the Census 2011 resident share for head offices where B-18
+reports the category for every member district.
 
 ### Protected land
 
